@@ -121,7 +121,7 @@ namespace RenderDocComments.UI
                 new[]
                 {
                     new InfoBarTextSpan($"{offer.Message} Use code "),
-                    new InfoBarTextSpan(offer.Code, isBold: true),
+                    new InfoBarTextSpan(offer.Code, bold: true),
                     new InfoBarTextSpan(" at checkout."),
                 },
                 new[]
