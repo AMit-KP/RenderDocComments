@@ -87,6 +87,7 @@
     <Compile Include="DocCommentRenderer\RenderDocToggleCommand.cs" />
     <Compile Include="UI\ReviewPromptBar.cs" />
     <Compile Include="UI\WelcomeBar.cs" />
+    <Compile Include="UI\DiscountPromptBar.cs" />
     <Compile Include="Options\RenderDocOptionsWindow.xaml.cs">
       <DependentUpon>RenderDocOptionsWindow.xaml</DependentUpon>
     </Compile>
