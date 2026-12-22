@@ -4,7 +4,11 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using Microsoft.VisualStudio;
+using Microsoft.VisualStudio.Imaging;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 using RenderDocComments.Licensing;
 
 namespace RenderDocComments.UI
@@ -98,11 +102,135 @@ namespace RenderDocComments.UI
             }
         }
 
-        // ── InfoBar plumbing (implemented in Step 4) ──────────────────────────────
+        // ── InfoBar plumbing ──────────────────────────────────────────────────────
 
-        private static Task ShowAsync(RenderDocCommentsPackage package, PromoOffer offer)
+        /// <summary>
+        /// Creates the discount InfoBar UI element and attaches it to the main window's<br/>
+        /// InfoBar host (the strip between the toolbar and the document tabs).
+        /// </summary>
+        private static async Task ShowAsync(RenderDocCommentsPackage package, PromoOffer offer)
         {
-            return Task.CompletedTask;
+            await package.JoinableTaskFactory.SwitchToMainThreadAsync(package.DisposalToken);
+
+            var factory = await package.GetServiceAsync(typeof(SVsInfoBarUIFactory)) as IVsInfoBarUIFactory;
+            if (factory == null) return;
+
+            var statusBar = await package.GetServiceAsync(typeof(SVsStatusbar)) as IVsStatusbar;
+
+            var model = new InfoBarModel(
+                new[]
+                {
+                    new InfoBarTextSpan($"{offer.Message} Use code "),
+                    new InfoBarTextSpan(offer.Code, isBold: true),
+                    new InfoBarTextSpan(" at checkout."),
+                },
+                new[]
+                {
+                    new InfoBarHyperlink("Copy code", "copy"),
+                    new InfoBarHyperlink("Get Premium", "buy"),
+                    new InfoBarHyperlink("No thanks", "dismiss"),
+                },
+                KnownMonikers.Tag,
+                isCloseButtonVisible: true);
+
+            IVsInfoBarUIElement bar = factory.CreateInfoBar(model);
+            bar.Advise(new DiscountInfoBarEvents(package, offer, statusBar), out _);
+
+            if (!(await package.GetServiceAsync(typeof(SVsShell)) is IVsShell shell)) return;
+            if (ErrorHandler.Failed(shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out object hostObj))) return;
+            if (hostObj is IVsInfoBarHost host)
+                host.AddInfoBar(bar);
+        }
+
+        /// <summary>
+        /// Copies the promo code to the clipboard and reports the result in the VS status bar.
+        /// </summary>
+        private static void CopyCodeToClipboard(string code, IVsStatusbar statusBar)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            try
+            {
+                Clipboard.SetText(code);
+                statusBar?.SetText($"Copied discount code '{code}' to clipboard.");
+            }
+            catch
+            {
+                statusBar?.SetText($"Could not copy discount code '{code}' (clipboard busy).");
+            }
+        }
+
+        /// <summary>
+        /// Opens the <see cref="PurchaseActivationWindow"/> centered over the Visual Studio main window.
+        /// </summary>
+        private static void OpenPurchaseWindow(RenderDocCommentsPackage package)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            try
+            {
+                Window owner = Application.Current?.MainWindow;
+                var window = new PurchaseActivationWindow(package)
+                {
+                    Owner = owner,
+                    WindowStartupLocation = owner != null
+                        ? WindowStartupLocation.CenterOwner
+                        : WindowStartupLocation.CenterScreen
+                };
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                Log(ex);
+            }
+        }
+
+        /// <summary>
+        /// Handles clicks on the discount banner's hyperlinks and ✕ button.
+        /// </summary>
+        private sealed class DiscountInfoBarEvents : IVsInfoBarUIEvents
+        {
+            private readonly RenderDocCommentsPackage _package;
+            private readonly PromoOffer _offer;
+            private readonly IVsStatusbar _statusBar;
+            private bool _handled;
+
+            public DiscountInfoBarEvents(
+                RenderDocCommentsPackage package,
+                PromoOffer offer,
+                IVsStatusbar statusBar)
+            {
+                _package = package;
+                _offer = offer;
+                _statusBar = statusBar;
+            }
+
+            public void OnActionItemClicked(IVsInfoBarUIElement infoBarUIElement, IVsInfoBarActionItem actionItem)
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                if (_handled) return;
+
+                if (Equals(actionItem.ActionContext, "copy"))
+                {
+                    // Keep the InfoBar open so the user can click "Get Premium" right after.
+                    CopyCodeToClipboard(_offer.Code, _statusBar);
+                    return;
+                }
+
+                _handled = true;
+                DismissCode(_package, _offer.Code);
+                infoBarUIElement.Close();
+
+                if (Equals(actionItem.ActionContext, "buy"))
+                    OpenPurchaseWindow(_package);
+            }
+
+            public void OnClosed(IVsInfoBarUIElement infoBarUIElement)
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                if (_handled) return;
+                _handled = true;
+
+                Snooze(_package);
+            }
         }
 
         // ── Remote offer fetch & parsing ──────────────────────────────────────────
