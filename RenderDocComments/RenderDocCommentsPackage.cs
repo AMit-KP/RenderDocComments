@@ -139,6 +139,14 @@ namespace RenderDocComments
 #pragma warning disable VSTHRD110, CS4014 // Observe the awaitable result of this method call
             WelcomeBar.TryShowAsync(this);
 #pragma warning restore VSTHRD110, CS4014
+
+            // Fire-and-forget: shows a remote-configured discount InfoBar to free users when due.
+            // Intentionally discard the task to prevent IDE startup disruption.
+            // VSTHRD110: Observing the task would require awaiting, which we don't want here.
+            // CS4014: Fire-and-forget is intentional for non-blocking IDE startup.
+#pragma warning disable VSTHRD110, CS4014 // Observe the awaitable result of this method call
+            DiscountPromptBar.TryShowAsync(this);
+#pragma warning restore VSTHRD110, CS4014
         }
 
 
