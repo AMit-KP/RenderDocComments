@@ -27,6 +27,7 @@ namespace RenderDocComments.UI
     /// </remarks>
     internal static class ReviewPromptBar
     {
+        internal static bool ShownThisSession { get; private set; }
         private const string RegistrySubKeyName = "ReviewPrompt";
         private const int GracePeriodDays = 3;
         private const int SnoozeDays = 7;
@@ -109,7 +110,10 @@ namespace RenderDocComments.UI
             if (!(await package.GetServiceAsync(typeof(SVsShell)) is IVsShell shell)) return;
             if (ErrorHandler.Failed(shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out object hostObj))) return;
             if (hostObj is IVsInfoBarHost host)
+            {
                 host.AddInfoBar(bar);
+                ShownThisSession = true;
+            }
         }
 
         /// <summary>
